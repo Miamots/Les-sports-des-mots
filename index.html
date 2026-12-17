@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<title>Sport des mots</title>
+<meta name="claude:search" content="Application de lecture pour enfants sur le thème du sport : cinq grandes tuiles (soccer, hockey, basket, BMX, volleyball), une par habileté de lecture. L'enfant fait des missions de 8 questions avec une coach et collectionne l'équipement de chaque sport. Illustrations à l'aquarelle.">
+<meta name="description" content="Sport des mots : des jeux de lecture sur le thème du sport.">
+<meta name="theme-color" content="#2C2E33" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2C2E33" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sport des mots">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sport.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 id="title" tabindex="0"><span class="sp-logo"><img src="img/sport/so-ballon.webp" alt=""><b>Sport des mots</b></span></h1>
+    <button type="button" class="pill" id="pill" aria-label="Mes étoiles et mon album"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" class="uiic" data-ui="UI_STAR" alt=""> <span id="starCount">0</span> <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" class="uiic" data-ui="UI_ALBUM" alt=""></button>
+    <button type="button" class="gear" id="gear" aria-label="Réglages pour l'adulte"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" class="uigear" data-ui="UI_GEAR" alt="Réglages"></button>
+  </header>
+
+  <div class="novoice" id="novoice">🔇 La voix ne fonctionne pas ici. Ouvrez la page dans Chrome ou Safari pour l'entendre. En attendant, l'adulte peut lire les sons indiqués en petit.</div>
+
+  <div class="gamebar" id="gamebar" hidden>
+    <button type="button" class="card back" id="homeBtn"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" class="uimap" data-ui="UI_PILL_MAP" alt=""><span>Carte</span></button>
+    <span id="gameTitle"></span>
+  </div>
+
+  <main>
+    <section id="home"><div id="hBody"></div></section>
+    <section id="ecouter" hidden><div id="lBody"></div></section>
+    <section id="lire" hidden><div id="rBody"></div></section>
+    <section id="ecrire" hidden><div id="wBody"></div></section>
+    <section id="fusee" hidden><div id="fBody"></div></section>
+    <section id="train" hidden><div id="tBody"></div></section>
+    <section id="sons" hidden><div id="sBody"></div></section>
+    <section id="chenille" hidden><div id="cBody"></div></section>
+    <section id="musee" hidden><div id="mBody"></div></section>
+  </main>
+</div>
+
+<input type="file" id="recFile" accept="audio/*" capture="user" hidden>
+<input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden>
+
+<dialog id="phDlg">
+  <div class="dlg" id="phBody"></div>
+</dialog>
+
+<dialog id="installDlg">
+  <div class="dlg" id="installBody"></div>
+</dialog>
+
+<dialog id="testDlg" class="testdlg">
+  <div class="tst" id="testBody"></div>
+</dialog>
+
+<dialog id="welcomeDlg">
+  <div class="dlg" id="welcomeBody"></div>
+</dialog>
+
+<dialog id="albumDlg">
+  <div class="dlg">
+    <h2>Mon album</h2>
+    <p id="albumText"></p>
+    <div class="seg" id="albumTabs"></div>
+    <div class="album" id="albumGrid"></div>
+    <div class="dlg-foot"><span></span><button type="button" class="card btn" id="closeAlbum">Fermer</button></div>
+  </div>
+</dialog>
+
+<dialog id="bankDlg">
+  <div class="dlg">
+    <h2>📚 Banque de mots</h2>
+    <p>Touchez un mot pour l'entendre. 🙈 retire un mot des jeux sans l'effacer ; ✕ efface un mot que vous avez ajouté.</p>
+    <details class="rsec addw" open><summary>📅 Mots de la semaine</summary>
+      <p>Écrivez un mot par ligne, avec les syllabes séparées par des tirets et, si possible, un émoji. </p>
+      <textarea class="wkta" id="wkText" placeholder="Écrivez ici, un mot par ligne (ex. : to-ma-te)"></textarea>
+      <div class="seg is1"><button type="button" class="card btn" id="wkCheck">Vérifier la liste →</button></div>
+      <details class="wktip"><summary>💡 Astuce : à partir d'une photo, avec une IA</summary>
+        <p>1. Prenez la liste en photo. 2. Envoyez-la à une IA (Claude, ChatGPT…) avec le texte ci-dessous. 3. Copiez sa réponse et collez-la dans la case au-dessus.</p>
+        <textarea class="wkta" id="wkPrompt" readonly></textarea>
+        <div class="seg is2"><button type="button" class="card" id="wkCopy">📋 Copier le texte</button></div>
+        <p class="expmsg" id="wkCopyMsg"></p>
+      </details>
+      <div id="wkReview"></div>
+      <label class="cwchk wkonly"><input type="checkbox" id="wkOnly"><span>Utiliser <b>seulement</b> les mots des semaines cochées (tous les autres mots sont retirés des jeux)</span></label>
+      <div id="wkList"></div>
+    </details>
+    <details class="rsec addw"><summary>➕ Ajouter un mot</summary>
+    <p>Séparez les syllabes par des tirets (ex. : <b>pa-pi-llon</b>). L'image est facultative : touchez le champ et choisissez un émoji. Les mots ajoutés sont toujours proposés, quels que soient les sons cochés.</p>
+    <div class="cw">
+      <input type="text" id="cwWord" placeholder="Mot (ex. : to-ma-te)" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="text" id="cwEmoji" placeholder="Image" maxlength="12" class="is3">
+      <button type="button" class="card btn" id="cwAdd">➕ Ajouter</button>
+    </div>
+    <p id="cwMsg" class="expmsg"></p>
+    </details>
+    <input type="text" id="bankSearch" class="bsearch" placeholder="🔎 Chercher un mot" autocomplete="off">
+    <div class="seg" id="bankTabs"></div>
+    <p class="rlegend" id="bankCount"></p>
+    <div id="bankList" class="blist"></div>
+    <div class="dlg-foot"><span></span><button type="button" class="card btn" id="closeBank">Fermer</button></div>
+  </div>
+</dialog>
+
+<dialog id="reportDlg">
+  <div class="dlg">
+    <h2>📊 Portrait de lecture</h2>
+    <div id="reportBody"></div>
+    <p id="expMsg" class="expmsg"></p>
+    <div class="dlg-foot">
+      <div class="seg"><button type="button" class="card" id="expText">📋 Copier / partager</button><button type="button" class="card" id="expHtml">📄 Portrait (PDF)</button><button type="button" class="card" id="expHtmlX">📄 Portrait détaillé (PDF)</button><button type="button" class="card" id="expCsv">⬇️ Excel détaillé</button></div>
+      <button type="button" class="card btn" id="closeReport">Fermer</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="settings">
+  <div class="dlg">
+    <h2>Réglages pour l'adulte</h2>
+    <div id="gameOpts"></div>
+    <div class="seg is4"><button type="button" class="card btn" id="openReport">📊 Portrait de lecture</button></div>
+    <button type="button" class="card btn is5" id="installSet" hidden>📲 Mettre Sport des mots sur l'écran d'accueil</button>
+
+    <div class="rsec kidsec"><div class="rowlab is2"><b>👧 Pour quel enfant ?</b></div>
+      <div class="kidchips" id="kidChips"></div>
+      <p class="rlegend">Les réglages, la progression et le portrait sont ceux de l'enfant choisi.</p>
+    </div>
+
+    <details class="rsec" id="progDet"><summary>🧭 Progression <small class="sumtxt" id="progSum"></small></summary>
+      <div class="seg" id="progSeg"><button type="button" class="card" data-v="auto">🌱 Automatique (recommandée)</button><button type="button" class="card" data-v="manuel">✋ Manuelle : je choisis les sons</button></div>
+      <div id="progBox"></div>
+      <div id="manualBox">
+        <div class="rowlab">🌱 Étape de l'enfant</div>
+        <div class="seg" id="etapeSeg"><button type="button" class="card" data-v="sons">🌱 Découverte des sons</button><button type="button" class="card" data-v="lecture">📖 Lecture</button></div>
+        <p class="rlegend" id="etapeTxt"></p>
+        <div class="rowlab">Sons que l'enfant connaît</div>
+        <p class="rlegend">Les jeux n'utilisent que les sons cochés.</p>
+        <div class="rowlab">Voyelles et sons</div>
+        <div class="chips" id="setVoy"></div>
+        <div class="rowlab">Consonnes</div>
+        <div class="chips" id="setCons"></div>
+        <div class="count" id="wordCount"></div>
+        <div class="rowlab">🧩 Structures des mots (CV, CVC…)</div>
+        <details class="more"><summary>ℹ️ Plus d'infos</summary><p>C = consonne, V = voyelle (ou, ch… comptent pour un son). Le e muet à la fin n'est pas compté : « lune » est un CVC. Les jeux ne proposent que les mots des structures cochées.</p></details>
+        <div class="chips" id="setStruct"></div>
+      </div>
+    </details>
+
+    <details class="rsec" id="weeksDet"><summary>📅 Mots de la semaine <small class="sumtxt" id="weeksSum"></small></summary>
+      <p class="rlegend">Les mots de l'école, ajoutés par photo ou par liste. Les semaines cochées entrent dans tous les jeux.</p>
+      <button type="button" class="card btn is6" id="openWeeks">📅 Gérer les mots de la semaine</button>
+      <div class="seg is1" id="weeksSeg"><button type="button" class="card" data-v="tous">Même avec des sons pas encore vus</button><button type="button" class="card" data-v="coches">Seulement avec des sons déjà vus</button></div>
+    </details>
+
+    <details class="rsec" id="kidsDet"><summary>👨‍👩‍👧 Gérer les enfants (prénoms, avatars, ajouter)</summary>
+      <p class="rlegend">Chaque enfant a ses propres sons, niveaux, étoiles, album, listes de mots et portrait. Touchez l'avatar pour le changer.</p>
+      <div id="profList"></div>
+      <button type="button" class="card btn is7" id="addProf">➕ Ajouter un enfant</button>
+      <div class="rowlab">Prénom de l'enfant (facultatif)</div>
+      <input type="text" id="kidName" class="bsearch" placeholder="Utilisé dans le portrait de lecture" autocomplete="off">
+    </details>
+
+    <details class="rsec"><summary>🎙️ Sons enregistrés (ma voix)</summary>
+      <details class="more"><summary>ℹ️ Plus d'infos</summary><p>La voix du téléphone prononce mal certains sons seuls (on, ch, oi…). Enregistrez votre propre voix : touchez un son, puis 🎙️. Votre enregistrement remplacera la voix du téléphone dans tous les jeux.</p></details>
+      <button type="button" class="card btn is8" id="openPhBank">🎙️ Banque des sons : enregistrer ma voix (29 sons)</button>
+      <div class="seg is9"><button type="button" class="card" id="phExpSet">📤 Partager ma banque de sons</button><button type="button" class="card" id="phImpSet">📥 Importer une banque</button></div>
+      <p class="expmsg" id="phSetMsg"></p>
+      <button type="button" class="card btn is10" id="openWizard">🎙️ Enregistrer les sons complexes un par un</button>
+      <div class="chips" id="recList"></div>
+      <div id="recPanel" class="recpanel" hidden></div>
+    </details>
+
+    <details class="rsec"><summary>🗣️ Voix, vitesse et bruitages</summary>
+      <div class="rowlab">Choix de la voix</div>
+      <details class="more"><summary>ℹ️ Plus d'infos</summary><p>Ce sont les voix françaises installées sur ce téléphone. Touchez une voix pour l'entendre et la choisir. Les voix marquées ✨ (en ligne) sont souvent plus naturelles.</p></details>
+      <div id="voiceList" class="vlist"></div>
+      <details class="vtip"><summary>💡 Trouver d'autres voix, plus naturelles</summary>
+      <p>Le choix dépend du téléphone. Sur Android : <b>Paramètres › Gestion générale › Synthèse vocale</b>, choisissez le <b>moteur Google</b>, touchez ⚙️ puis <b>Installer les données vocales</b> › Français (France ou Canada). Plusieurs voix sont proposées : choisissez celle qui vous plaît, puis revenez ici. Sur iPhone : <b>Réglages › Accessibilité › Contenu énoncé › Voix › Français</b>, puis téléchargez une voix « améliorée ».</p>
+      </details>
+      <div class="rowlab">Ton de la voix</div>
+      <div class="seg" id="pitchSeg">
+        <button type="button" class="card" data-p="0.9">Grave</button>
+        <button type="button" class="card" data-p="1">Naturel</button>
+        <button type="button" class="card" data-p="1.15">Un peu aigu</button>
+        <button type="button" class="card" data-p="1.3">Aigu</button>
+      </div>
+      <div class="rowlab">Vitesse de la voix</div>
+      <div class="seg" id="rateSeg">
+        <button type="button" class="card" data-rate="0.65">Très lente</button>
+        <button type="button" class="card" data-rate="0.8">Lente</button>
+        <button type="button" class="card" data-rate="1">Normale</button>
+      </div>
+      <div class="rowlab">Bruitages</div>
+      <div class="seg" id="sfxSeg">
+        <button type="button" class="card" data-sfx="1">Activés</button>
+        <button type="button" class="card" data-sfx="0">Coupés</button>
+      </div>
+      <div class="rowlab">🎬 Vidéo d'introduction</div>
+      <div class="seg" id="introSeg"><button type="button" class="card" data-v="oui">À chaque ouverture</button><button type="button" class="card" data-v="non">Jamais</button><button type="button" class="card" id="introReplay">▶️ Revoir</button></div>
+    </details>
+
+    <details class="rsec"><summary>📚 Banque de mots</summary>
+      <p class="rlegend">Voir tous les mots, en cacher, ou ajouter les vôtres.</p>
+      <button type="button" class="card btn" id="openBank">📚 Voir la banque et ajouter des mots</button>
+    </details>
+
+    <details class="rsec"><summary>💾 Sauvegarde</summary>
+      <details class="more"><summary>ℹ️ Plus d'infos</summary><p>Tout est gardé sur ce téléphone. Faites une sauvegarde de temps en temps : elle contient les progrès, l'album, les semaines, les mots ajoutés et vos sons enregistrés. Elle permet aussi de passer à un autre téléphone.</p></details>
+      <div class="seg"><button type="button" class="card btn" id="bkSave">💾 Sauvegarder</button><button type="button" class="card btn" id="bkLoad">📂 Restaurer un fichier</button><button type="button" class="card" id="bkPaste">📋 Coller une sauvegarde</button></div>
+      <p class="expmsg" id="bkMsg"></p>
+      <div id="bkConfirm"></div>
+    </details>
+
+    <details class="rsec adv"><summary>⚙️ Options avancées</summary>
+      <div class="rowlab">Options de tous les jeux</div>
+      <details class="more"><summary>ℹ️ Plus d'infos</summary><p>« Auto » suit la progression de l'enfant. Choisissez une valeur pour la fixer.</p></details>
+      <div id="cfgSet"></div>
+      <div class="rowlab">Niveau de chaque jeu</div>
+      <details class="more"><summary>ℹ️ Plus d'infos</summary><p>En progression automatique, le niveau d'un jeu change seulement sa forme (nombre de choix, pièges). Le contenu (sons, longueur des mots) suit l'étape du code. Le niveau monte doucement et redescend si l'enfant bloque deux fois de suite.</p></details>
+      <div id="lvlSet"></div>
+      <div class="rowlab">Remise à zéro</div>
+      <button type="button" class="link" id="resetParcours">🔄 Recommencer le parcours (garde les autocollants, photos et étoiles)</button><br>
+      <details class="more" id="errBox"><summary>🐞 Erreurs récentes</summary><div id="errList" class="rlegend"></div>
+        <button type="button" class="link" id="errCopy">📋 Copier pour Claude</button> <button type="button" class="link" id="errClear">Effacer</button></details>
+      <button type="button" class="link" id="resetAll">Tout remettre à zéro (étoiles, album, niveaux, missions, suivi)</button>
+    </details>
+    <div class="dlg-foot">
+      <span></span>
+      <button type="button" class="card btn" id="closeSettings">Fermer</button>
+    </div>
+  </div>
+</dialog>
+
+<template id="miamTpl">
+  <div class="miam idle">
+    <svg viewBox="0 0 200 190" aria-hidden="true">
+      <g class="m-body">
+        <line x1="74" y1="54" x2="58" y2="22" stroke="var(--miam-dark)" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="57" cy="19" r="11" fill="var(--miam-belly)"/>
+        <line x1="126" y1="54" x2="142" y2="22" stroke="var(--miam-dark)" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="143" cy="19" r="11" fill="var(--miam-belly)"/>
+        <ellipse cx="60" cy="174" rx="24" ry="12" fill="var(--miam-dark)"/>
+        <ellipse cx="140" cy="174" rx="24" ry="12" fill="var(--miam-dark)"/>
+        <path d="M100 42 C 160 42 190 86 186 126 C 182 166 146 178 100 178 C 54 178 18 166 14 126 C 10 86 40 42 100 42 Z" fill="var(--miam)"/>
+        <ellipse cx="100" cy="148" rx="54" ry="27" fill="var(--miam-belly)" opacity=".6"/>
+        <circle cx="46" cy="114" r="11" fill="#FF6F91" opacity=".45"/>
+        <circle cx="154" cy="114" r="11" fill="#FF6F91" opacity=".45"/>
+        <g class="m-eyes">
+          <circle cx="72" cy="88" r="18" fill="#fff"/><circle cx="128" cy="88" r="18" fill="#fff"/>
+          <g class="pupil is11">
+            <circle cx="75" cy="91" r="9" fill="#2B1B3A"/><circle cx="131" cy="91" r="9" fill="#2B1B3A"/>
+            <circle cx="78" cy="87" r="3.2" fill="#fff"/><circle cx="134" cy="87" r="3.2" fill="#fff"/>
+          </g>
+        </g>
+        <g class="m-happy">
+          <path d="M57 93 Q72 74 87 93" stroke="#2B1B3A" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <path d="M113 93 Q128 74 143 93" stroke="#2B1B3A" stroke-width="6" fill="none" stroke-linecap="round"/>
+        </g>
+        <g class="m-mouth">
+          <ellipse cx="100" cy="128" rx="32" ry="19" fill="#5A1A2C"/>
+          <ellipse cx="100" cy="139" rx="17" ry="7" fill="#FF7A8A"/>
+          <path d="M84 110 l6 9 l6 -9 Z M104 110 l6 9 l6 -9 Z" fill="#fff"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+</template>
+
+<script src="reprise.js"></script>
+<script src="xlsx.full.min.js"></script>
+<script src="reglages.js"></script>
+<script src="donnees.js"></script>
+<script src="app.js"></script>
+<script src="sport.js"></script>
+<script src="voixcore.js"></script>
+<script src="voix/index.js"></script>
+<script src="voix.js"></script>
+</body>
+</html>
