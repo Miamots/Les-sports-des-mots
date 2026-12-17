@@ -904,7 +904,7 @@ function wrFeedback(n,lab){
   else{const A=grOf(R.word.w)||[],B=grOf(got.w)||[];let pre=0,suf=0;while(pre<A.length&&A[pre]===B[pre])pre++;while(suf<A.length-pre&&A[A.length-1-suf]===B[B.length-1-suf])suf++;
     if(pre>=1&&!suf)where="la fin du mot";else if(suf>=1&&!pre)where="le début du mot";else if(pre&&suf)where="le milieu du mot"}
   const say=`Ça, c'est « ${got.w} ». Regarde bien ${where}.`;
-  setTimeout(()=>{try{speak(say,false);const m=n.closest("#rBody").querySelector(".msg");if(m)m.textContent=say+(R.help?"":" L'aide 🐢 est là si tu veux.")}catch(e){}},30);
+  setTimeout(()=>{try{speak("Ça c'est",false);speak(got.w,true);speak(`Regarde bien ${where}.`,true);const m=n.closest("#rBody").querySelector(".msg");if(m)m.textContent=say+(R.help?"":" L'aide 🐢 est là si tu veux.")}catch(e){}},30);
 }
 
 /* ===================================================================================

@@ -32,7 +32,7 @@
     return out;
   }
   function note(text){try{const k="spt_voixManque",a=JSON.parse(localStorage.getItem(k)||"[]");if(!a.includes(text)){a.push(text);localStorage.setItem(k,JSON.stringify(a.slice(-400)))}}catch(e){}}
-  function pack(n){if(!packs[n])packs[n]=fetch("voix/paquet-"+n+".bin").then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()});return packs[n]}
+  function pack(n){if(!packs[n])packs[n]=fetch("voix/paquet-"+n+".mp3").then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()});return packs[n]}
   async function clip(h){
     if(clips.has(h))return clips.get(h);
     const [n,off,len]=IDX[h],ctx=actx();if(!ctx)throw new Error("audio");
