@@ -7,9 +7,9 @@
      Le journal des essais est fusionné (rien ne se perd si deux appareils ont joué).
    - Restent sur chaque appareil : le mode essai, la voix, les enregistrements de sons, l'enfant choisi.
    =================================================================================== */
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,doc,setDoc,onSnapshot,getDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,doc,setDoc,onSnapshot,getDoc} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const cfg={apiKey:"AIzaSyAFdZrDzJdC80hPcv8he_g9yz9P4EzQSys",authDomain:"ma-famille-8909e.firebaseapp.com",projectId:"ma-famille-8909e",storageBucket:"ma-famille-8909e.firebasestorage.app",messagingSenderId:"1042318782108",appId:"1:1042318782108:web:1e4eb5d9a58f3571f4c759"};
 const LOCAL=/^spt_(essai_|trial|voix|rec_|recm_|reprise|curProfile$|installLater$|lastBackup$|errlog$|sync|statsSeen$|statsOpt$)/;
@@ -121,5 +121,17 @@ function box(el){
   const o=el.querySelector("#syOff");if(o)o.onclick=()=>{unsub.forEach(f=>f());unsub=[];ready=false;FAM="";try{ls.removeItem("sm-code")}catch(e){}setStatus("")};
 }
 window.SPTsync={box,push,status:()=>status};
+/* Gemini par Firebase (comme dans Ma famille) : pour les outils des parents seulement */
+let aiM=null;
+window.SPTaiOk=()=>!!FAM;
+window.SPTai=async function(prompt,imgB64){
+  if(!auth)throw new Error("Firebase n'a pas pu démarrer");
+  if(!FAM)throw new Error("famille");
+  if(!user){await signInAnonymously(auth);for(let i=0;i<30&&!user;i++)await new Promise(r=>setTimeout(r,100))}
+  if(!aiM){const ai=await import("https://www.gstatic.com/firebasejs/12.0.0/firebase-ai.js");
+    aiM=ai.getGenerativeModel(ai.getAI(app,{backend:new ai.GoogleAIBackend()}),{model:"gemini-3.5-flash-lite",generationConfig:{temperature:0.2}})}
+  const r=await aiM.generateContent(imgB64?[prompt,{inlineData:{data:imgB64,mimeType:"image/jpeg"}}]:prompt);
+  return r.response.text();
+};
 try{app=initializeApp(cfg);auth=getAuth(app);db=initializeFirestore(app,{localCache:persistentLocalCache()})}catch(e){status="La synchronisation n'a pas pu démarrer."}
 if(auth)onAuthStateChanged(auth,u=>{user=u;if(u)start();else if(FAM)signInAnonymously(auth).catch(e=>setStatus(errMsg(e)))});

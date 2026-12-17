@@ -370,6 +370,7 @@ function openParents(){
       <button type="button" class="pbig" id="pRep"><img src="${SP_IMG("ui-clip")}" alt="">Portrait de lecture et compte rendu</button>
       <button type="button" class="pbig" id="pSet"><img src="${SP_IMG("bt-reglages")}" alt="">Réglages</button>
       <button type="button" class="pbig" id="pSons"><img src="${SP_IMG("bt-son")}" alt="">Atelier des sons (leçons de chaque son)</button>
+      ${(()=>{try{return localStorage.getItem("sm-code")?`<button type="button" class="pbig" id="pAiPh"><img src="${SP_IMG("ui-etoile2")}" alt="">Atelier de l'IA (phrases, histoire, devinettes, bilan)</button>`:""}catch(e){return ""}})()}
       <button type="button" class="pbig gold" id="pTry"><img src="${SP_IMG("ui-etoile2")}" alt="">Essayer les jeux et leurs versions (mode essai)</button>
     </div>
     <h3><img src="${SP_IMG("bt-son")}" alt="">Voix de Thierry</h3>
@@ -395,6 +396,7 @@ function openParents(){
   d.querySelector("#pSet").onclick=()=>{d.close();openSettings()};
   d.querySelector("#pSons").onclick=()=>{d.close();freePlaySons()};
   d.querySelector("#pTry").onclick=()=>{d.close();openTrial()};
+  {const ap=d.querySelector("#pAiPh");if(ap)ap.onclick=()=>{d.close();openAiHub()};}
   try{if(window.SPTsync)SPTsync.box(d.querySelector("#syncBox"))}catch(e){}
   {const on=d.querySelector("#vxOn");if(on)on.onclick=()=>{const off=localStorage.getItem("spt_voixPro")==="false";localStorage.setItem("spt_voixPro",off?"true":"false");try{VOIX_STOP()}catch(e){}SFX.tap();on.textContent=off?"Voix de Thierry : activée":"Voix de Thierry : désactivée";on.classList.toggle("gold",off);if(off)speak("Bravo ! Tu as lu tout seul !")};
    const cp=d.querySelector("#vxCopy");if(cp)cp.onclick=()=>{const t=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").join("\n");try{copyUI(t,"Phrases sans fichier de voix : envoie-les-moi pour les ajouter.")}catch(e){prompt("Phrases sans fichier de voix :",t)}};
@@ -656,3 +658,457 @@ window.spFix=t=>{t=String(t);
 
 /* État lu par la synchronisation (sync.js) */
 window.__sptState=()=>({cur:current,mis:!!(MIS&&MIS.on),prof:CUR_PROF});
+
+
+/* ===================================================================================
+   Mots de la semaine à partir d'une photo, avec Gemini (Firebase).
+   Gemini reçoit la même consigne que l'astuce « avec une IA » ; sa réponse va dans la case,
+   puis l'app vérifie la liste avec ses propres règles (« Vérifier la liste »). Rien n'est ajouté sans l'adulte.
+   =================================================================================== */
+(function(){
+  const ta=$("wkText");if(!ta||$("wkPhoto"))return;
+  const row=el("div","seg is1 wkai");
+  const btn=el("button","card btn","📸 Lire une photo de la liste (IA)");btn.type="button";btn.id="wkPhoto";
+  const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.setAttribute("capture","environment");inp.hidden=true;
+  const msg=el("p","expmsg","");msg.id="wkAiMsg";
+  row.append(btn,inp);ta.parentNode.insertBefore(row,ta);ta.parentNode.insertBefore(msg,ta);
+  /* réservé aux appareils branchés au code de famille (la portion gratuite de Gemini est celle de la famille) */
+  const fam=()=>{try{return !!localStorage.getItem("sm-code")}catch(e){return false}};
+  row.hidden=!fam();
+  setInterval(()=>{row.hidden=!fam()},3000);
+  btn.onclick=()=>{if(!fam()){msg.textContent="L'IA est réservée aux appareils branchés au code de famille.";return}if(!window.SPTai){msg.textContent="L'IA a besoin d'Internet (et de la version en ligne de l'app).";return}inp.value="";inp.click()};
+  inp.onchange=()=>{
+    const f=inp.files&&inp.files[0];if(!f)return;
+    msg.textContent="📸 Lecture de la photo…";btn.disabled=true;
+    const fr=new FileReader();
+    fr.onload=()=>{const im=new Image();im.onload=async()=>{
+      try{
+        const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");
+        c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+        const b64=c.toDataURL("image/jpeg",.85).split(",")[1];
+        msg.textContent="🤖 Gemini lit la liste…";
+        let t=await SPTai(AI_PROMPT,b64);
+        t=String(t||"").replace(/^```[a-z]*\s*/i,"").replace(/```\s*$/,"").trim();
+        if(!t){msg.textContent="Gemini n'a trouvé aucun mot. Essayez une photo plus nette, bien droite.";return}
+        ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+t;
+        msg.textContent="✅ Liste lue. Vérifiez-la ci-dessous avant d'ajouter la semaine.";
+        try{$("wkCheck").click()}catch(e){}
+      }catch(e){
+        const m=String(e&&(e.message||e.code)||e);
+        msg.textContent=/quota|429|exhaust/i.test(m)?"L'IA a atteint sa limite pour l'instant. Réessayez plus tard.":/network|fetch|offline/i.test(m)?"Pas de connexion Internet pour l'instant.":"L'IA n'a pas pu lire la photo ("+m.slice(0,80)+").";
+      }finally{btn.disabled=false}
+    };im.onerror=()=>{msg.textContent="Cette image n'a pas pu être ouverte.";btn.disabled=false};im.src=fr.result};
+    fr.readAsDataURL(f);
+  };
+})();
+
+/* ===================================================================================
+   Phrases de la semaine (Gemini).
+   Gemini propose des phrases avec les mots que l'enfant sait lire et ses mots de la semaine ;
+   l'app ne garde QUE celles qui passent ses propres règles de lecture (mêmes filtres que la banque de phrases) :
+   aucun mot inconnu ou retiré, aucun son pas encore vu, mots-outils selon le niveau, réponse = un groupe de la phrase
+   contenant au moins un mot de la banque, et au moins un distracteur possible. L'adulte coche ce qu'il ajoute.
+   =================================================================================== */
+/* les mots de la semaine comptent aussi comme mots lisibles dans les phrases (s'ils sont faits de sons connus) */
+{let _wm=null,_n=-1;
+ window.phrWordMap=function(){if(!_wm||_n!==WORDS.length){_wm={};_n=WORDS.length;WORDS.forEach(w=>{if(w.bank||w.custom)_wm[w.w.toLowerCase()]=w})}return _wm};}
+let AI_PH=load("aiPhrases",[]);
+function aiPhInstall(){
+  for(let i=PHRASES_V1.length-1;i>=0;i--)if(String(PHRASES_V1[i][0]).startsWith("IA"))PHRASES_V1.splice(i,1);
+  AI_PH.forEach(p=>PHRASES_V1.push(p));
+  try{_phr=null}catch(e){}
+}
+aiPhInstall();
+/* vérifie une phrase proposée ; renvoie null si elle est refusée (avec la raison dans .why) */
+function aiPhCheck(o,lvl){
+  const why=r=>({ok:false,why:r});
+  const ph=String(o.phrase||"").trim().replace(/\s+/g," "),q=String(o.question||"").trim().replace(/\s+/g," "),rep=String(o.reponse||"").trim().replace(/[.!?]+$/,"");
+  if(!ph||!q||!rep)return why("incomplète");
+  if(ph.split(" ").length>9)return why("trop longue");
+  if(!/\?$/.test(q))return why("question mal formée");
+  const norm=t=>t.replace(/'/g,"’").toLowerCase().replace(/[.,!?;:]/g,"").replace(/\s+/g," ").trim();
+  if(!(" "+norm(ph)+" ").includes(" "+norm(rep)+" "))return why("réponse absente de la phrase");
+  const p={id:"IA-test",et:0,ph,q,rep,niv:1,qt:PHR_Q(q),tk:phrTokens(ph),ans:phrTokens(rep)};
+  if(p.tk.some(t=>t.k==="x")||p.ans.some(t=>t.k==="x"))return why("mot inconnu ou retiré");
+  if(!p.ans.some(t=>t.k==="b"))return why("réponse sans mot de la banque");
+  if(!phrOK(p,lvl))return why("son ou mot-outil pas encore vu");
+  let dis=[];try{dis=phrChoices(p,lvl)}catch(e){}
+  if(!dis.length)return why("pas de choix de réponse possible");
+  const all=PHRASES_V1.map(x=>norm(x[2]));if(all.includes(norm(ph)))return why("déjà dans la banque");
+  return {ok:true,ph,q,rep,niv:p.tk.length>6?2:1};
+}
+function aiPhPrompt(lvl){
+  const wm=phrWordMap(),ok=[],week=[];
+  Object.values(wm).forEach(w=>{if(HIDDEN.has(w.w)||w.outil)return;const known=w.rq?w.rq.every(knownKey):knownW(w);if(!known)return;(w.weeks&&w.weeks.length?week:ok).push(w.w)});
+  const outils=[...MO_SET].filter(m=>{const g=MO_GRP[m]||5;return g<=3||(g===4&&lvl>=1)||(g===5&&lvl>=2)});
+  const ex=PHRASES_V1.slice(0,4).map(x=>`{"phrase":"${x[2]}","question":"${x[3]}","reponse":"${x[4]}"}`).join(",\n");
+  return `Tu écris de très courtes phrases de lecture pour un enfant de 5 à 6 ans qui apprend à lire en français (Québec).
+RÈGLE ABSOLUE : utilise SEULEMENT les mots des deux listes ci-dessous, écrits exactement pareil (pas d'autre mot, pas de pluriel ou de conjugaison qui n'est pas dans la liste).
+Mots de contenu permis : ${ok.concat(week).join(", ")}
+Petits mots permis : ${outils.join(", ")}
+${week.length?`Mots de la semaine (utilise-les en priorité, au moins une fois chacun si possible) : ${week.join(", ")}\n`:""}Écris 15 phrases simples et vraies, de 3 à 7 mots, au présent, avec une majuscule et un point. Les prénoms possibles sont seulement ceux de la liste.
+Pour chaque phrase, écris une question de compréhension qui commence par « Qui », « Où », « Qu’est-ce que » ou « Que fait », et la réponse : un groupe de mots copié EXACTEMENT de la phrase (par exemple « le sel », « sur le mur », « Milo »).
+Réponds uniquement en JSON, un tableau comme ceci :
+[${ex}]`;
+}
+async function aiPhCreate(){
+  const lvl=phrLvl();
+  let t=await SPTai(aiPhPrompt(lvl));
+  t=String(t||"").replace(/^```[a-z]*\s*/i,"").replace(/```\s*$/,"").trim();
+  let arr=[];try{const j=JSON.parse(t);arr=Array.isArray(j)?j:(j.phrases||j.items||[])}catch(e){const m=t.match(/\[[\s\S]*\]/);if(m)try{arr=JSON.parse(m[0])}catch(_){}}
+  const seen=new Set(),ok=[],bad=[];
+  arr.forEach(o=>{const r=aiPhCheck(o,lvl);if(r.ok){const k=r.ph.toLowerCase();if(seen.has(k))return;seen.add(k);ok.push(r)}else bad.push({ph:o&&o.phrase,why:r.why})});
+  return {ok,bad,total:arr.length};
+}
+function aiPhSave(list){
+  let n=AI_PH.reduce((m,p)=>Math.max(m,+String(p[0]).slice(2)||0),0);
+  const et=((PROG&&PROG.i)||0)+1;
+  list.forEach(r=>{n++;AI_PH.push(["IA"+String(n).padStart(3,"0"),et,r.ph,r.q,r.rep,r.niv])});
+  save("aiPhrases",AI_PH);aiPhInstall();
+}
+function openAiPhrases(){
+  let d=$("aiPhDlg");if(!d){d=document.createElement("dialog");d.id="aiPhDlg";d.className="pardlg";document.body.appendChild(d)}
+  const draw=(res,msg)=>{
+    const mine=AI_PH.slice().reverse();
+    d.innerHTML=`<div class="dlg"><div class="dlg-head"><img class="hic" src="${SP_IMG("ui-etoile2")}" alt=""><h2>Phrases de la semaine</h2><button type="button" class="card closex" aria-label="Fermer">✕</button></div>
+      <p class="tnote">Gemini propose des phrases avec les mots que ${(typeof kidName==="function"&&kidName())||"l'enfant"} sait lire et ses mots de la semaine. L'app garde seulement celles qui respectent ses règles de lecture (sons connus, mots de la banque, petits mots selon le niveau). Tu choisis ensuite celles à ajouter. Elles apparaissent dans « Lire des mots » (BMX), quand les phrases sont ouvertes pour l'enfant.</p>
+      <div class="syncb"><button type="button" class="sp-btn gold" id="aiGo"><img src="${SP_IMG("bt-play")}" alt="">Créer de nouvelles phrases</button></div>
+      <p class="syncs" id="aiMsg">${msg||""}</p>
+      ${res?`<div class="aiph">${res.ok.length?res.ok.map((r,i)=>`<label class="aiph-it"><input type="checkbox" data-i="${i}" checked><span><b>${r.ph}</b><small>${r.q} → ${r.rep}</small></span></label>`).join(""):`<p class="synct">Aucune phrase n'a passé les règles cette fois-ci. Réessaie : Gemini en proposera d'autres.</p>`}
+        ${res.bad.length?`<details class="aibad"><summary>${res.bad.length} phrase${res.bad.length>1?"s":""} refusée${res.bad.length>1?"s":""} par l'app</summary>${res.bad.map(b=>`<p>${b.ph||"(vide)"} <small>— ${b.why}</small></p>`).join("")}</details>`:""}
+        ${res.ok.length?`<div class="syncb"><button type="button" class="sp-btn gold" id="aiAdd">Ajouter les phrases cochées</button></div>`:""}</div>`:""}
+      <h3><img src="${SP_IMG("ui-clip")}" alt="">Phrases déjà ajoutées (${AI_PH.length})</h3>
+      ${mine.length?`<div class="aiph">${mine.map(p=>`<div class="aiph-it"><span><b>${p[2]}</b><small>${p[3]} → ${p[4]}</small></span><button type="button" class="sp-later" data-del="${p[0]}">retirer</button></div>`).join("")}</div>`:`<p class="synct">Aucune pour l'instant.</p>`}</div>`;
+    d.querySelector(".closex").onclick=()=>{SFX.tap();d.close()};
+    d.querySelector("#aiGo").onclick=async()=>{
+      const m=d.querySelector("#aiMsg"),b=d.querySelector("#aiGo");
+      if(!(window.SPTaiOk&&SPTaiOk())){m.textContent="L'IA est réservée aux appareils branchés au code de famille.";return}
+      b.disabled=true;m.textContent="🤖 Gemini écrit des phrases… (quelques secondes)";
+      try{const r=await aiPhCreate();draw(r,`${r.ok.length} phrase${r.ok.length>1?"s":""} acceptée${r.ok.length>1?"s":""} sur ${r.total} proposée${r.total>1?"s":""}.`)}
+      catch(e){const s=String(e&&(e.message||e.code)||e);b.disabled=false;m.textContent=/quota|429|exhaust/i.test(s)?"L'IA a atteint sa limite pour l'instant. Réessaie plus tard.":/network|fetch|offline/i.test(s)?"Pas de connexion Internet pour l'instant.":"L'IA n'a pas pu répondre ("+s.slice(0,80)+")."}
+    };
+    const add=d.querySelector("#aiAdd");if(add)add.onclick=()=>{const pick=[...d.querySelectorAll(".aiph-it input:checked")].map(c=>res.ok[+c.dataset.i]);aiPhSave(pick);SFX.tap();draw(null,`✅ ${pick.length} phrase${pick.length>1?"s":""} ajoutée${pick.length>1?"s":""}.`)};
+    d.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{AI_PH=AI_PH.filter(p=>p[0]!==b.dataset.del);save("aiPhrases",AI_PH);aiPhInstall();draw(res,msg)});
+  };
+  draw(null,"");
+  if(d.showModal&&!d.open)d.showModal();else d.setAttribute("open","");
+}
+
+/* ===================================================================================
+   ANALYSE DES RÉPONSES
+   1) Enregistreur : en plus de ce que chaque jeu note déjà, on garde la mauvaise image ou le mauvais son choisi (wr)
+      et le temps de la première réponse après la fin de la consigne (rt). Rien d'autre ne change dans les jeux.
+   2) Calculs (sans IA) : confusions, endroit de l'erreur dans le mot, réponses très rapides, fatigue, moment de la journée,
+      ce qui tient dans le temps. Ils s'ajoutent au portrait.
+   =================================================================================== */
+const WRK={shown:0,talkEnd:0,first:0,wr:[]};
+setInterval(()=>{try{if(window.isTalking&&window.isTalking())WRK.talkEnd=Date.now()}catch(e){}},150);
+const wrLabel=n=>{const h=(n.innerHTML||"").trim();if(h){const w=WORDS.find(o=>o.e&&o.e===h);if(w)return w.w}
+  let t=(n.getAttribute&&n.getAttribute("data-w"))||(n.textContent||"").trim();
+  if(!t){const im=n.querySelector&&n.querySelector("img[alt]");t=im?im.alt:(n.getAttribute&&n.getAttribute("aria-label"))||""}
+  return t.slice(0,24)};
+const wordByLabel=t=>t?(WORDS.find(w=>w.w===t)||WORDS.find(w=>w.e&&w.e===t)||null):null;
+new MutationObserver(ms=>{for(const m of ms){
+  if(m.type==="childList"){for(const n of m.addedNodes){if(n.nodeType===1&&(n.classList.contains("choices")||(n.querySelector&&n.querySelector(".choices")))){WRK.shown=Date.now();WRK.first=0;WRK.wr=[]}}continue}
+  const n=m.target;if(!n.classList)continue;const was=String(m.oldValue||"");
+  const bad=n.classList.contains("bad")&&!/\bbad\b/.test(was),good=n.classList.contains("good")&&!/\bgood\b/.test(was);
+  if(!bad&&!good)continue;
+  if(!WRK.first)WRK.first=Date.now();
+  if(bad){const lab=wrLabel(n);if(lab&&!WRK.wr.includes(lab)){WRK.wr.push(lab);try{wrFeedback(n,lab)}catch(e){}}}
+}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["class"],attributeOldValue:true});
+{const _la=window.logA;window.logA=function(e){
+  try{if(WRK.wr.length)e.wr=WRK.wr.slice(0,4).map(t=>{const w=wordByLabel(t);return w?w.w:t});
+    if(WRK.first&&WRK.shown){const st=Math.max(WRK.shown,Math.min(WRK.talkEnd,WRK.first));const rt=WRK.first-st;if(rt>=0&&rt<120000)e.rt=Math.round(rt/100)*100}
+  }catch(_){}
+  WRK.wr=[];WRK.first=0;WRK.shown=0;
+  return _la.apply(this,arguments)};}
+
+/* graphèmes d'un élément (mot de la banque, syllabe ou lettre) */
+function grOf(x){if(!x)return null;const w=WORDS.find(o=>o.w===x);if(w)return readG(w);if(Array.from(x).length<=4&&/^[a-zàâäéèêëîïôöûùüçœ]+$/i.test(x))return parseG(x.toLowerCase());return null}
+/* compare ce qui était demandé avec ce qui a été choisi : [voulu, choisi, endroit] */
+function diffOf(want,got){
+  const A=grOf(want),B=grOf(got);if(!A||!B)return null;
+  if(A.length!==B.length)return {other:true};
+  const d=[];A.forEach((g,i)=>{if(g!==B[i])d.push([g,B[i],A.length===1?"son":i===0?"début":i===A.length-1?"fin":"milieu"])});
+  return d.length&&d.length<=2?{d}:{other:true};
+}
+const anTarget=e=>e.tg&&WORDS.some(w=>w.w===e.tg)?e.tg:(e.it||e.tg);
+const FAST_MS=1500;
+function anaReponses(days){
+  const since=days?Date.now()-days*864e5:0,E=LOG.filter(e=>!e.test&&e.t>=since);
+  const pairs={},pos={début:0,milieu:0,fin:0,son:0},R={n:E.length,withWr:0,other:0};
+  E.forEach(e=>{(e.wr||[]).forEach(got=>{const r=diffOf(anTarget(e),got);if(!r)return;R.withWr++;if(r.other){R.other++;return}
+    r.d.forEach(([a,b,p])=>{const k=[a,b].sort().join("|");const P=pairs[k]||(pairs[k]={a:[a,b].sort()[0],b:[a,b].sort()[1],n:0,dir:{},ex:[]});P.n++;P.dir[a+">"+b]=(P.dir[a+">"+b]||0)+1;if(P.ex.length<3&&!P.ex.includes(anTarget(e)))P.ex.push(anTarget(e));pos[p]++})})});
+  R.conf=Object.values(pairs).filter(p=>p.n>=2).sort((x,y)=>y.n-x.n).slice(0,5);
+  R.pos=pos;
+  const rt=E.filter(e=>e.rt!=null);R.rtN=rt.length;R.fast=rt.filter(e=>e.rt<FAST_MS&&!e.f).length;R.fastWrongShare=rt.length?R.fast/rt.length:0;
+  /* fatigue : séances = pauses de plus de 15 minutes */
+  const B=[[0,5],[5,10],[10,15],[15,999]].map(([a,b])=>({a,b,n:0,f:0}));let s0=0,prev=0;
+  E.forEach(e=>{if(!prev||e.t-prev>15*60e3)s0=e.t;prev=e.t;const mn=(e.t-s0)/60e3;const b=B.find(x=>mn>=x.a&&mn<x.b);if(b&&e.f!=null){b.n++;b.f+=e.f?1:0}});
+  R.fat=B.map(b=>({lab:b.b===999?b.a+" min et +":b.a+"–"+b.b+" min",n:b.n,rate:b.n?b.f/b.n:null}));
+  const ok=R.fat.filter(b=>b.n>=8);R.fatDrop=null;
+  if(ok.length>=2){const base=ok[0].rate;const d=ok.slice(1).find(b=>b.rate<=base-.15);if(d)R.fatDrop={at:d.lab,from:base,to:d.rate}}
+  const TD=[["Matin",0,12],["Après-midi",12,17],["Soir",17,24]].map(([l,a,b])=>{const l2=E.filter(e=>{const h=new Date(e.t).getHours();return h>=a&&h<b&&e.f!=null});return{lab:l,n:l2.length,rate:l2.length?l2.filter(e=>e.f).length/l2.length:null}});
+  R.tod=TD;const tg=TD.filter(x=>x.n>=10).sort((a,b)=>b.rate-a.rate);R.best=tg.length>=2&&tg[0].rate-tg[tg.length-1].rate>=.1?tg[0].lab:null;
+  /* ce qui tient : réussi du premier coup un jour, puis revu au moins 2 jours plus tard */
+  const firstOk={},later={};
+  LOG.forEach(e=>{if(e.test||!e.it||!["lire","musee","fusee","train","ecrire"].includes(e.g))return;const d=Math.floor(e.t/864e5);
+    if(e.f&&firstOk[e.it]==null)firstOk[e.it]=d;else if(firstOk[e.it]!=null&&d>=firstOk[e.it]+2&&e.t>=since&&later[e.it]==null)later[e.it]=e.f?1:0});
+  const ks=Object.keys(later);R.ret={n:ks.length,ok:ks.filter(k=>later[k]).length,lost:ks.filter(k=>!later[k]).slice(0,6)};
+  /* sons qui résistent : souvent manqués récemment */
+  R.hard=[];try{const S=soundStats();Object.entries(S).forEach(([k,r])=>{if(r.r.length>=6){const rate=r.r.reduce((a,b)=>a+b,0)/r.r.length;if(rate<.6)R.hard.push({g:k,rate})}});R.hard.sort((a,b)=>a.rate-b.rate);R.hard=R.hard.slice(0,5)}catch(e){}
+  return R;
+}
+const anPct=x=>Math.round(x*100)+" %";
+const anDir=P=>{const ent=Object.entries(P.dir).sort((a,b)=>b[1]-a[1]);const [k]=ent[0];const [a,b]=k.split(">");return ent.length===1||ent[0][1]>=2*ent[1][1]?`surtout « ${b} » à la place de « ${a} »`:"dans les deux sens"};
+function anaLines(R){
+  const L=[];
+  if(R.conf.length)R.conf.forEach(p=>L.push(["🔁",`Confond « ${p.a} » et « ${p.b} » (${p.n} fois, ${anDir(p)})`+(p.ex.length?` — ex. ${p.ex.join(", ")}`:"")]));
+  const pt=R.pos.début+R.pos.milieu+R.pos.fin;
+  if(pt>=4){const top=Object.entries({début:R.pos.début,milieu:R.pos.milieu,fin:R.pos.fin}).sort((a,b)=>b[1]-a[1])[0];
+    if(top[1]/pt>=.45)L.push(["🎯",`Ses erreurs de lecture tombent surtout ${top[0]==="début"?"au début":top[0]==="fin"?"à la fin":"au milieu"} du mot (${top[1]} sur ${pt}).`+(top[0]==="début"?" Piste : pointer le premier son avant de lire le reste.":top[0]==="fin"?" Piste : lire jusqu'au bout du mot avant de choisir.":"")])}
+  if(R.withWr>=5&&R.other/R.withWr>=.4)L.push(["🖼️",`Souvent, l'image choisie n'a presque aucun son en commun avec le mot (${R.other} fois sur ${R.withWr}) : c'est peut-être deviné sans décoder.`]);
+  if(R.rtN>=15&&R.fastWrongShare>=.12)L.push(["⚡",`${anPct(R.fastWrongShare)} des réponses sont des erreurs données très vite (moins de 1,5 seconde) : probablement au hasard.`]);
+  if(R.fatDrop)L.push(["⏱️",`Après environ ${R.fatDrop.at.split(/[–\s]/)[0]} minutes, la réussite baisse (${anPct(R.fatDrop.from)} → ${anPct(R.fatDrop.to)}). Des séances plus courtes pourraient aider.`]);
+  if(R.best)L.push(["🌤️",`Meilleure réussite ${R.best==="Matin"?"le matin":R.best==="Soir"?"le soir":"l'après-midi"} (${R.tod.filter(x=>x.n>=10).map(x=>x.lab.toLowerCase()+" "+anPct(x.rate)).join(", ")}).`]);
+  if(R.ret.n>=4)L.push(["📌",`Ce qui tient dans le temps : ${R.ret.ok} mots sur ${R.ret.n} réussis du premier coup sont encore réussis 2 jours plus tard ou plus.`+(R.ret.lost.length?` À revoir : ${R.ret.lost.join(", ")}.`:"")]);
+  if(R.hard.length)L.push(["🧩",`Sons qui résistent ces derniers temps : ${R.hard.map(h=>"« "+h.g+" »").join(", ")}.`]);
+  return L;
+}
+function anaNote(R){return R.withWr<5&&R.rtN<15?"Les confusions et la vitesse des réponses sont notées depuis la mise à jour de décembre 2026 : ces lignes se rempliront au fil des parties.":""}
+/* ajout au portrait (écran, texte copié, PDF) */
+{const _rr=window.renderReport;window.renderReport=function(){const r=_rr.apply(this,arguments);
+  try{const b=$("reportBody");if(!b)return r;const R=anaReponses(30),L=anaLines(R),n=anaNote(R);
+    const card=el("div","pcard brief ana",`<b>🔎 Ce que montrent ses réponses <small>(30 derniers jours)</small></b>${L.length?L.map(([i,t])=>`<div class="arow"><span>${i}</span><span>${t}</span></div>`).join(""):`<p class="synct">Pas encore assez de réponses pour voir des tendances.</p>`}${n?`<p class="synct">${n}</p>`:""}`);
+    const br=b.querySelector(".pcard.brief");if(br)br.after(card);else b.prepend(card)}catch(e){try{errLog(e,"analyse réponses")}catch(_){}}
+  return r}}
+{const _pr=window.plainReport;window.plainReport=function(){let t=_pr.apply(this,arguments);
+  try{const L=anaLines(anaReponses(30));if(L.length){const lines=t.split("\n");const k=lines.findIndex(x=>/^📍 En termes précis/.test(x));lines.splice(k>0?k:2,0,"🔎 CE QUE MONTRENT SES RÉPONSES (30 jours)",...L.map(([i,x])=>"  "+i+" "+x),"");t=lines.join("\n")}}catch(e){}
+  return t}}
+{const _hr=window.htmlReport;window.htmlReport=function(){let h=_hr.apply(this,arguments);
+  try{const L=anaLines(anaReponses(30));if(L.length){const sec=`<section class="card"><h2><span class="ic">🔎</span>Ce que montrent ses réponses</h2>${L.map(([i,x])=>`<p>${i} ${x}</p>`).join("")}</section>`;
+    const k=h.indexOf("</section>",h.indexOf("En bref</h2>"));if(k>0)h=h.slice(0,k+10)+sec+h.slice(k+10)}}catch(e){}
+  return h}}
+
+/* ===================================================================================
+   RÉACTION ADAPTÉE À L'ERREUR (sans IA, dans « Lire des mots ») :
+   quand l'enfant choisit la mauvaise image, le coach nomme l'image choisie et montre OÙ regarder (début, milieu, fin),
+   sans jamais donner la bonne réponse. Le pointage du jeu ne change pas.
+   =================================================================================== */
+function wrFeedback(n,lab){
+  if(!R||!R.word||!n.classList.contains("plate")||!n.closest||!n.closest("#rBody")||!n.closest("#rBody").querySelector(".word"))return;
+  const got=wordByLabel(lab);if(!got||got.w===R.word.w)return;
+  const r=diffOf(R.word.w,got.w);
+  let where="chaque son du mot";
+  if(r&&r.d&&r.d.length===1)where={début:"le début du mot",milieu:"le milieu du mot",fin:"la fin du mot",son:"le son"}[r.d[0][2]];
+  else{const A=grOf(R.word.w)||[],B=grOf(got.w)||[];let pre=0,suf=0;while(pre<A.length&&A[pre]===B[pre])pre++;while(suf<A.length-pre&&A[A.length-1-suf]===B[B.length-1-suf])suf++;
+    if(pre>=1&&!suf)where="la fin du mot";else if(suf>=1&&!pre)where="le début du mot";else if(pre&&suf)where="le milieu du mot"}
+  const say=`Ça, c'est « ${got.w} ». Regarde bien ${where}.`;
+  setTimeout(()=>{try{speak(say,false);const m=n.closest("#rBody").querySelector(".msg");if(m)m.textContent=say+(R.help?"":" L'aide 🐢 est là si tu veux.")}catch(e){}},30);
+}
+
+/* ===================================================================================
+   DEVINETTES (indice en escalier dans « Lire des mots ») :
+   1) 🐢 syllabes (déjà là)  2) 🦉 devinette sur le sens  3) 🔊 écouter le mot (déjà là).
+   La devinette n'apparaît qu'après la tortue : le pointage reste le même (le mot compte déjà comme « lu avec aide »).
+   Les devinettes sont préparées d'avance par Gemini, vérifiées par l'app (jamais le mot lui-même) et choisies par l'adulte.
+   =================================================================================== */
+let DEVIN=load("devinettes",{});
+setInterval(()=>{try{
+  const h=document.querySelector("#rBody .lhelps");if(!h||!R||!R.word)return;
+  const txt=DEVIN[R.word.w];let b=h.querySelector(".devb");
+  if(!txt){if(b)b.remove();return}
+  const h2=[...h.querySelectorAll(".lpill")].find(x=>!x.dataset.hint&&!x.classList.contains("devb"));
+  if(!b||b.dataset.w!==R.word.w){if(b)b.remove();b=el("button","lpill devb","🦉 Une devinette");b.dataset.w=R.word.w;
+    b.onclick=()=>{R.help=Math.max(R.help,1);SFX.tap();speak(DEVIN[R.word.w],false);const m=document.querySelector("#rBody .msg");if(m)m.textContent="🦉 "+DEVIN[R.word.w]};
+    if(h2)h.insertBefore(b,h2);else h.appendChild(b)}
+  b.hidden=!h2||h2.hidden;
+}catch(e){}},400);
+function devCheck(w,t){
+  t=String(t||"").trim().replace(/\s+/g," ");if(!t)return "vide";
+  const strip=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const T=strip(t),W=strip(w);
+  if(T.includes(W)||(W.length>=5&&T.includes(W.slice(0,4))))return "dit le mot";
+  if(t.split(" ").length>16)return "trop longue";
+  if(/\d/.test(t))return "contient des chiffres";
+  if(!/[.!?]$/.test(t))t+=".";
+  return {t};
+}
+async function devCreate(){
+  const cand=WORDS.filter(w=>w.e&&!HIDDEN.has(w.w)&&!w.outil&&!DEVIN[w.w]).sort((a,b)=>(knownW(b)?1:0)-(knownW(a)?1:0)).slice(0,30).map(w=>w.w);
+  if(!cand.length)return {ok:[],bad:[],total:0};
+  const p=`Pour un enfant de 5 ans (français du Québec), écris une devinette très simple pour chacun de ces mots : ${cand.join(", ")}.
+Règles : une seule phrase de 6 à 12 mots, qui commence par « C'est », avec des mots très simples. Ne dis JAMAIS le mot lui-même ni un mot de la même famille. Pas de chiffres.
+Exemple pour grenouille : « C'est un petit animal vert qui saute dans l'étang. »
+Réponds uniquement en JSON : {"mot":"devinette", ...}`;
+  let t=String(await SPTai(p)||"").replace(/^```[a-z]*\s*/i,"").replace(/```\s*$/,"").trim(),o={};
+  try{o=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)try{o=JSON.parse(m[0])}catch(_){}}
+  const ok=[],bad=[];Object.entries(o).forEach(([w,d])=>{if(!cand.includes(w)){bad.push({w,d,why:"mot non demandé"});return}const r=devCheck(w,d);if(r.t)ok.push({w,d:r.t});else bad.push({w,d,why:r})});
+  return {ok,bad,total:Object.keys(o).length};
+}
+
+/* ===================================================================================
+   HISTOIRE DE LA SEMAINE (à imprimer) : 5 ou 6 phrases qui se suivent, faites seulement de mots que l'enfant sait lire.
+   Chaque phrase passe les mêmes règles que les phrases du BMX. Une page par phrase, avec un cadre pour dessiner.
+   =================================================================================== */
+let STORIES=load("histoires",[]);
+function storyCheck(s,lvl){
+  s=String(s||"").trim().replace(/\s+/g," ");if(!s)return {ok:false,why:"vide"};
+  if(s.split(" ").length>9)return {ok:false,s,why:"trop longue"};
+  const tk=phrTokens(s);
+  if(tk.some(t=>t.k==="x"))return {ok:false,s,why:"mot inconnu : "+tk.filter(t=>t.k==="x").map(t=>t.t).join(", ")};
+  if(!tk.every(t=>phrTokOK(t,lvl)))return {ok:false,s,why:"son ou petit mot pas encore vu"};
+  if(tk.filter(t=>t.k==="f").length>1)return {ok:false,s,why:"trop de formes nouvelles"};
+  if(!tk.some(t=>t.k==="b"))return {ok:false,s,why:"aucun mot de la banque"};
+  return {ok:true,s:/[.!?]$/.test(s)?s:s+"."};
+}
+async function storyCreate(){
+  const lvl=phrLvl(),base=aiPhPrompt(lvl).split("Écris 15 phrases")[0];
+  const p=base+`Écris une toute petite histoire pour cet enfant : un titre de 1 à 4 mots, puis 6 phrases courtes (3 à 7 mots) qui se suivent et racontent quelque chose (un début, un petit problème, une fin heureuse). Utilise les mots de la semaine si possible.
+Réponds uniquement en JSON : {"titre":"...","phrases":["...","..."]}`;
+  let t=String(await SPTai(p)||"").replace(/^```[a-z]*\s*/i,"").replace(/```\s*$/,"").trim(),o={};
+  try{o=JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)try{o=JSON.parse(m[0])}catch(_){}}
+  const tt=storyCheck(String(o.titre||"").replace(/[.!?]$/,""),lvl);
+  return {titre:tt.ok?tt.s.replace(/\.$/,""):"Mon histoire",titreRefus:tt.ok?null:(o.titre||null),items:(o.phrases||[]).slice(0,8).map(x=>storyCheck(x,lvl))};
+}
+async function storyPDF(st){
+  if(!window.html2canvas)await loadScript(PDF_LIBS.h2c);
+  if(!(window.jspdf&&window.jspdf.jsPDF))await loadScript(PDF_LIBS.jspdf);
+  const fu=f=>new URL("fonts/"+f,location.href).href,name=(typeof kidName==="function"&&kidName())||"";
+  const css=`@font-face{font-family:Andika;font-weight:700;src:url(${fu("andika-latin-700-normal.woff2")})}@font-face{font-family:Lilita;src:url(${fu("lilita-one-latin-400-normal.woff2")})}
+   body{margin:0;background:#fff}.pg{width:760px;height:1075px;box-sizing:border-box;padding:56px;display:flex;flex-direction:column;font-family:Andika,sans-serif;color:#2C2E33}
+   .cv{justify-content:center;align-items:center;text-align:center;border:10px solid #F2B705}.cv h1{font-family:Andika,sans-serif;font-weight:700;font-size:80px;margin:0 0 30px;line-height:1.05}.cv p{font-size:30px}
+   .draw{flex:1;border:4px dashed #C9C2AE;border-radius:24px;display:flex;align-items:flex-end;justify-content:flex-end;padding:14px;color:#B9B19B;font-size:22px}
+   .tx{font-size:58px;font-weight:700;line-height:1.35;margin-top:44px;text-align:center}.no{text-align:center;color:#9A927C;font-size:20px;margin-top:18px}`;
+  const pages=[`<div class="pg cv"><h1>${st.titre}</h1><p>${name?"Lu par "+name:""}</p><p style="font-size:22px;opacity:.6">${new Date(st.d).toLocaleDateString("fr-CA",{day:"numeric",month:"long",year:"numeric"})}</p></div>`]
+    .concat(st.phrases.map((s,i)=>`<div class="pg"><div class="draw">Dessine ici ✏️</div><div class="tx">${s}</div><div class="no">${i+1}</div></div>`));
+  const fr=document.createElement("iframe");fr.style.cssText="position:fixed;left:-10000px;top:0;width:760px;height:1100px;border:0;visibility:hidden";document.body.appendChild(fr);
+  try{
+    await new Promise(r=>{fr.onload=r;fr.srcdoc=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${pages.join("")}</body></html>`});
+    const doc=fr.contentDocument;try{await doc.fonts.ready}catch(e){}await wait(200);
+    const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+    const els=[...doc.querySelectorAll(".pg")];
+    for(let i=0;i<els.length;i++){const c=await window.html2canvas(els[i],{scale:1.6,backgroundColor:"#ffffff",logging:false});if(i)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",.88),"JPEG",0,0,210,297)}
+    return pdf.output("arraybuffer");
+  }finally{fr.remove()}
+}
+async function saveFile(filename,data){
+  if(DL){try{await DL.save({filename,data});return true}catch(e){if(e&&e.code==="declined")return false}}
+  return classicDownload(filename,data);
+}
+
+/* ===================================================================================
+   BILAN DE LA SEMAINE (Gemini) : l'app envoie seulement ses propres chiffres (aucun nom) ;
+   Gemini les met en mots simples, avec des activités hors écran. Il ne décide rien.
+   =================================================================================== */
+let BILAN=load("bilan",null);
+function bilanData(){
+  const R=anaReponses(7),D=briefData(),E=LOG.filter(e=>!e.test&&e.t>=Date.now()-7*864e5);
+  const days=new Set(E.map(e=>DAY(e.t))).size,f=E.filter(e=>e.f!=null);
+  let mins=0;{let prev=0;E.forEach(e=>{if(prev&&e.t-prev<5*60e3)mins+=(e.t-prev)/60e3;prev=e.t})}
+  const games={};E.forEach(e=>{const g=(typeof SRC_NAMES!=="undefined"&&SRC_NAMES[e.g])||e.g;games[g]=(games[g]||0)+1});
+  return {jours_de_pratique:days,minutes_environ:Math.round(mins),reponses:E.length,reussite_du_premier_coup:f.length?anPct(f.filter(e=>e.f).length/f.length):null,
+    jeux:games,moment_lecture:D.m[3],sons_travailles:D.known,sons_bien_connus:D.P?D.P.sons.ok:[],sons_qui_se_consolident:D.P?D.P.sons.app:[],prochaine_etape:D.soon,oreille:EAR_SIMPLE[D.e][0],
+    constats_de_l_app:anaLines(R).map(x=>x[1])};
+}
+async function bilanCreate(){
+  const data=bilanData();
+  const p=`Tu aides un parent qui fait l'école à la maison avec son enfant de 5 ans qui apprend à lire en français (Québec), avec une app de jeux de lecture.
+Voici les chiffres de la dernière semaine, calculés par l'app :
+${JSON.stringify(data,null,1)}
+Écris un court bilan pour le parent (150 mots au maximum), en français du Québec, chaleureux et concret, en tutoyant le parent. Appelle l'enfant « ton enfant ».
+Structure, avec ces trois titres en gras :
+**Cette semaine** (2 ou 3 phrases : ce qui va bien, avec les chiffres fournis)
+**À surveiller** (1 ou 2 phrases, seulement à partir des constats fournis ; s'il n'y en a pas, dis que tout est sur la bonne voie)
+**À essayer hors écran** (2 ou 3 activités de 5 minutes avec des objets de la maison, liées aux sons ou confusions mentionnés)
+N'invente AUCUN chiffre ni aucune difficulté qui n'est pas dans les données. Pas de diagnostic, pas de jargon.`;
+  const t=String(await SPTai(p)||"").trim();if(!t)throw new Error("réponse vide");
+  BILAN={d:Date.now(),t};save("bilan",BILAN);return BILAN;
+}
+const mdLite=t=>String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/^\s*[-•]\s+/gm,"• ").replace(/\n/g,"<br>");
+
+/* ===================================================================================
+   ATELIER DE L'IA (Coin des parents, appareils branchés au code de famille seulement)
+   =================================================================================== */
+const aiErr=e=>{const s=String(e&&(e.message||e.code)||e);return /quota|429|exhaust/i.test(s)?"L'IA a atteint sa limite pour l'instant. Réessaie plus tard.":/network|fetch|offline/i.test(s)?"Pas de connexion Internet pour l'instant.":"L'IA n'a pas pu répondre ("+s.slice(0,80)+")."};
+function aiDlg(id){let d=$(id);if(!d){d=document.createElement("dialog");d.id=id;d.className="pardlg";document.body.appendChild(d)}return d}
+const aiOpen=d=>{if(d.showModal&&!d.open)d.showModal();else d.setAttribute("open","")};
+const aiHead=(t,back)=>`<div class="dlg-head"><img class="hic" src="${SP_IMG("ui-etoile2")}" alt=""><h2>${t}</h2>${back?`<button type="button" class="sp-later aiback">‹ Atelier</button>`:""}<button type="button" class="card closex" aria-label="Fermer">✕</button></div>`;
+function aiWire(d){d.querySelector(".closex").onclick=()=>{SFX.tap();d.close()};const b=d.querySelector(".aiback");if(b)b.onclick=()=>{d.close();openAiHub()}}
+function openAiHub(){
+  const d=aiDlg("aiHub"),kid=(typeof kidName==="function"&&kidName())||"l'enfant";
+  d.innerHTML=`<div class="dlg">${aiHead("Atelier de l'IA")}
+    <p class="tnote">Gemini propose, l'app vérifie avec ses propres règles, et c'est toi qui choisis. Rien ici ne change la progression de ${kid}.</p>
+    <div class="pbtns">
+      <button type="button" class="pbig" id="hPh"><img src="${SP_IMG("bt-play")}" alt="">Phrases de la semaine<small>pour « Lire des mots » au BMX</small></button>
+      <button type="button" class="pbig" id="hSt"><img src="${SP_IMG("ui-clip")}" alt="">Histoire à imprimer<small>un petit livre qu'il peut lire et illustrer</small></button>
+      <button type="button" class="pbig" id="hDv"><img src="${SP_IMG("ui-etoile")}" alt="">Devinettes<small>indice sur le sens, après la tortue 🐢</small></button>
+      <button type="button" class="pbig gold" id="hBi"><img src="${SP_IMG("ui-etoile2")}" alt="">Bilan de la semaine<small>en mots simples, avec des activités hors écran</small></button>
+    </div></div>`;
+  aiWire(d);
+  d.querySelector("#hPh").onclick=()=>{d.close();openAiPhrases()};
+  d.querySelector("#hSt").onclick=()=>{d.close();openStory()};
+  d.querySelector("#hDv").onclick=()=>{d.close();openDevin()};
+  d.querySelector("#hBi").onclick=()=>{d.close();openBilan()};
+  aiOpen(d);
+}
+function openBilan(){
+  const d=aiDlg("aiBilan");
+  const draw=msg=>{const L=anaLines(anaReponses(7));
+    d.innerHTML=`<div class="dlg">${aiHead("Bilan de la semaine",1)}
+      <h3>🔎 Ce que l'app a mesuré (7 derniers jours)</h3>${L.length?L.map(([i,t])=>`<div class="arow"><span>${i}</span><span>${t}</span></div>`).join(""):`<p class="synct">Pas encore assez de réponses cette semaine pour voir des tendances.</p>`}
+      <div class="syncb"><button type="button" class="sp-btn gold" id="biGo"><img src="${SP_IMG("bt-play")}" alt="">${BILAN?"Refaire le bilan":"Écrire le bilan"}</button></div>
+      <p class="syncs" id="biMsg">${msg||""}</p>
+      ${BILAN?`<div class="bilan"><small>Rédigé par Gemini le ${new Date(BILAN.d).toLocaleDateString("fr-CA",{day:"numeric",month:"long"})}, à partir des chiffres de l'app seulement (sans le nom de l'enfant).</small><div>${mdLite(BILAN.t)}</div><button type="button" class="sp-later" id="biCopy">Copier le bilan</button></div>`:""}</div>`;
+    aiWire(d);
+    d.querySelector("#biGo").onclick=async()=>{const m=d.querySelector("#biMsg");if(!(window.SPTaiOk&&SPTaiOk())){m.textContent="L'IA est réservée aux appareils branchés au code de famille.";return}
+      d.querySelector("#biGo").disabled=true;m.textContent="🤖 Gemini écrit le bilan…";try{await bilanCreate();draw("")}catch(e){draw(aiErr(e))}};
+    const c=d.querySelector("#biCopy");if(c)c.onclick=()=>{try{navigator.clipboard.writeText(BILAN.t.replace(/\*\*/g,""));c.textContent="✅ Copié"}catch(e){copyUI(BILAN.t,"Voici le bilan :")}};
+  };
+  draw("");aiOpen(d);
+}
+function openDevin(){
+  const d=aiDlg("aiDevin");
+  const draw=(res,msg)=>{const mine=Object.entries(DEVIN);
+    d.innerHTML=`<div class="dlg">${aiHead("Devinettes",1)}
+      <p class="tnote">Dans « Lire des mots », après l'aide de la tortue 🐢, un bouton 🦉 lit une devinette sur le sens du mot, avant le dernier recours 🔊 (écouter le mot). Le mot compte déjà comme « lu avec aide » : le pointage ne change pas. L'app refuse toute devinette qui dit le mot.</p>
+      <div class="syncb"><button type="button" class="sp-btn gold" id="dvGo"><img src="${SP_IMG("bt-play")}" alt="">Préparer des devinettes</button></div>
+      <p class="syncs" id="dvMsg">${msg||""}</p>
+      ${res?`<div class="aiph">${res.ok.length?res.ok.map((r,i)=>`<label class="aiph-it"><input type="checkbox" data-i="${i}" checked><span><b>${r.w}</b><small>${r.d}</small></span></label>`).join(""):`<p class="synct">Aucune devinette retenue. Réessaie.</p>`}
+        ${res.bad.length?`<details class="aibad"><summary>${res.bad.length} refusée${res.bad.length>1?"s":""} par l'app</summary>${res.bad.map(b=>`<p><b>${b.w}</b> : ${b.d||""} <small>— ${b.why}</small></p>`).join("")}</details>`:""}
+        ${res.ok.length?`<div class="syncb"><button type="button" class="sp-btn gold" id="dvAdd">Garder les devinettes cochées</button></div>`:""}</div>`:""}
+      <h3><img src="${SP_IMG("ui-clip")}" alt="">Devinettes gardées (${mine.length})</h3>
+      ${mine.length?`<div class="aiph">${mine.map(([w,t])=>`<div class="aiph-it"><span><b>${w}</b><small>${t}</small></span><button type="button" class="sp-later" data-del="${w}">retirer</button></div>`).join("")}</div>`:`<p class="synct">Aucune pour l'instant.</p>`}</div>`;
+    aiWire(d);
+    d.querySelector("#dvGo").onclick=async()=>{const m=d.querySelector("#dvMsg");if(!(window.SPTaiOk&&SPTaiOk())){m.textContent="L'IA est réservée aux appareils branchés au code de famille.";return}
+      d.querySelector("#dvGo").disabled=true;m.textContent="🤖 Gemini prépare des devinettes…";
+      try{const r=await devCreate();draw(r,r.total?`${r.ok.length} devinette${r.ok.length>1?"s":""} acceptée${r.ok.length>1?"s":""} sur ${r.total}.`:"Tous les mots ont déjà leur devinette.")}catch(e){draw(res,aiErr(e))}};
+    const a=d.querySelector("#dvAdd");if(a)a.onclick=()=>{d.querySelectorAll(".aiph-it input:checked").forEach(c=>{const r=res.ok[+c.dataset.i];DEVIN[r.w]=r.d});save("devinettes",DEVIN);SFX.tap();draw(null,"✅ Devinettes gardées.")};
+    d.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{delete DEVIN[b.dataset.del];save("devinettes",DEVIN);draw(res,msg)});
+  };
+  draw(null,"");aiOpen(d);
+}
+function openStory(){
+  const d=aiDlg("aiStory");
+  const draw=(res,msg)=>{
+    d.innerHTML=`<div class="dlg">${aiHead("Histoire à imprimer",1)}
+      <p class="tnote">Gemini écrit une petite histoire de 6 phrases avec les mots que l'enfant sait lire. L'app vérifie chaque phrase avec les mêmes règles que les phrases du BMX et retire celles qui ne passent pas. Le PDF a une page par phrase, avec un cadre pour dessiner.</p>
+      <div class="syncb"><button type="button" class="sp-btn gold" id="stGo"><img src="${SP_IMG("bt-play")}" alt="">Écrire une histoire</button></div>
+      <p class="syncs" id="stMsg">${msg||""}</p>
+      ${res?`<div class="story"><h3>${res.titre}</h3>${res.titreRefus?`<small class="synct">(titre proposé refusé : « ${res.titreRefus} »)</small>`:""}
+        ${res.items.map((x,i)=>x.ok?`<label class="aiph-it"><input type="checkbox" data-i="${i}" checked><span><b>${x.s}</b></span></label>`:`<div class="aiph-it off"><span><s>${x.s||""}</s><small>refusée : ${x.why}</small></span></div>`).join("")}
+        ${res.items.filter(x=>x.ok).length>=3?`<div class="syncb"><button type="button" class="sp-btn gold" id="stKeep">Garder et faire le PDF</button></div>`:`<p class="synct">Trop peu de phrases ont passé les règles pour faire une histoire. Réessaie.</p>`}</div>`:""}
+      <h3><img src="${SP_IMG("ui-clip")}" alt="">Histoires gardées (${STORIES.length})</h3>
+      ${STORIES.length?`<div class="aiph">${STORIES.slice().reverse().map((s,i)=>`<div class="aiph-it"><span><b>${s.titre}</b><small>${s.phrases.join(" ")}</small></span><button type="button" class="sp-later" data-pdf="${STORIES.length-1-i}">PDF</button><button type="button" class="sp-later" data-del="${STORIES.length-1-i}">retirer</button></div>`).join("")}</div>`:`<p class="synct">Aucune pour l'instant.</p>`}</div>`;
+    aiWire(d);
+    const m=()=>d.querySelector("#stMsg");
+    const pdf=async st=>{m().textContent="📄 Préparation du PDF…";try{const data=await storyPDF(st);const ok=await saveFile("histoire-"+st.titre.toLowerCase().replace(/[^a-zàâéèêëîïôûùç0-9]+/gi,"-")+".pdf",data);m().textContent=ok?"✅ PDF enregistré dans tes téléchargements.":"Le téléchargement n'a pas fonctionné ici."}catch(e){m().textContent="Le PDF n'a pas pu être créé ("+String(e&&e.message||e).slice(0,60)+")."}};
+    d.querySelector("#stGo").onclick=async()=>{if(!(window.SPTaiOk&&SPTaiOk())){m().textContent="L'IA est réservée aux appareils branchés au code de famille.";return}
+      d.querySelector("#stGo").disabled=true;m().textContent="🤖 Gemini écrit une histoire…";
+      try{const r=await storyCreate();const n=r.items.filter(x=>x.ok).length;draw(r,`${n} phrase${n>1?"s":""} sur ${r.items.length} respecte${n>1?"nt":""} les règles de lecture.`)}catch(e){draw(res,aiErr(e))}};
+    const k=d.querySelector("#stKeep");if(k)k.onclick=async()=>{const ph=[...d.querySelectorAll(".story input:checked")].map(c=>res.items[+c.dataset.i].s);const st={d:Date.now(),titre:res.titre,phrases:ph};STORIES.push(st);if(STORIES.length>12)STORIES.shift();save("histoires",STORIES);draw(null,"");await pdf(st)};
+    d.querySelectorAll("[data-pdf]").forEach(b=>b.onclick=()=>pdf(STORIES[+b.dataset.pdf]));
+    d.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{STORIES.splice(+b.dataset.del,1);save("histoires",STORIES);draw(res,msg)});
+  };
+  draw(null,"");aiOpen(d);
+}

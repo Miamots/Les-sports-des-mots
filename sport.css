@@ -340,3 +340,20 @@ details.bdet>summary{cursor:pointer;font-weight:700;padding:10px 12px;background
 .sp-install>span{flex:1;min-width:170px;display:flex;flex-direction:column}
 .sp-install small{color:var(--sp-soft)}
 .sp-later{border:0;background:none;color:var(--sp-soft);text-decoration:underline;font:inherit;padding:6px}
+.aiph{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.aiph-it{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:8px 12px;box-shadow:0 2px 0 var(--line-c)}
+.aiph-it input{width:22px;height:22px;flex-shrink:0}
+.aiph-it span{flex:1;display:flex;flex-direction:column}
+.aiph-it small{color:var(--sp-soft)}
+.aibad{margin:6px 0;font-size:.9rem;color:var(--sp-soft)}
+.aibad p{margin:4px 0}
+/* analyse des réponses + atelier IA */
+.arow{display:grid;grid-template-columns:28px 1fr;gap:6px;padding:7px 0;border-top:1px dashed var(--line-c,#e4dcc6);font-size:15px;line-height:1.35}
+.pcard.ana small{font-weight:400;opacity:.7}
+.pbig small{display:block;font-weight:400;font-size:12.5px;opacity:.75;margin-top:2px}
+.dlg-head .aiback{margin-left:auto;margin-right:6px}
+.bilan{background:#FFF8E1;border:1px solid #F2D27A;border-radius:14px;padding:12px 14px;margin:8px 0;line-height:1.45}
+.bilan>small{display:block;opacity:.7;margin-bottom:6px}
+.story h3{font-family:"Lilita One",sans-serif;font-size:24px;margin:8px 0}
+.aiph-it.off{opacity:.65}
+.lpill.devb{background:#EDE7F6}
