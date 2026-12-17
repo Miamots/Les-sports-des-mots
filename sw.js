@@ -2,7 +2,7 @@
    La page principale et le code sont redemandés en ligne d'abord (pour recevoir les mises à jour),
    les autres fichiers sont gardés en cache.
    Miamots vit sur le même site : ce fichier ne touche JAMAIS aux caches de Miamots (seulement à ceux qui commencent par « sport- »). */
-const VERSION = "sport-v8";
+const VERSION = "sport-v10";
 /* voix de Thierry : 18 paquets gardés à part, pour ne pas les retélécharger à chaque mise à jour de l'app.
    Si les voix sont refaites, changer VOIX_CACHE (ex. "voixpaquets-sport-2") et PAQUETS. */
 const VOIX_CACHE = "voixpaquets-sport-1", PAQUETS = 18;

@@ -313,7 +313,9 @@ window.renderHome = function(){
     const later=el("button","sp-later","Plus tard");later.onclick=()=>{save("installLater",Date.now()+3*864e5);ib.remove()};
     ib.append(go,later);body.appendChild(ib);
   }}catch(e){}
-  if(!renderHome._said||Date.now()-renderHome._said>60000){renderHome._said=Date.now();setTimeout(()=>speak(top.querySelector(".sp-bubble").textContent),400)}
+  if(!renderHome._said||Date.now()-renderHome._said>60000){renderHome._said=Date.now();const say=()=>setTimeout(()=>speak(top.querySelector(".sp-bubble").textContent),400);
+    /* le navigateur bloque le son avant le premier toucher : on attend ce toucher pour que ce soit bien Thierry qui parle */
+    const ua=navigator.userActivation;if(!ua||ua.hasBeenActive)say();else{const go=()=>{document.removeEventListener("pointerdown",go,true);try{actx()}catch(e){}say()};document.addEventListener("pointerdown",go,true)}}
 };
 
 /* ===================================================================================
@@ -1112,3 +1114,6 @@ function openStory(){
   };
   draw(null,"");aiOpen(d);
 }
+
+/* débloque le son de l'app dès le premier toucher (surtout sur iPhone et iPad) */
+document.addEventListener("pointerdown",()=>{try{const a=actx();if(a&&a.state!=="running")a.resume()}catch(e){}},true);

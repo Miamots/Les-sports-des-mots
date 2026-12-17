@@ -32,7 +32,7 @@
     return out;
   }
   function note(text){try{const k="spt_voixManque",a=JSON.parse(localStorage.getItem(k)||"[]");if(!a.includes(text)){a.push(text);localStorage.setItem(k,JSON.stringify(a.slice(-400)))}}catch(e){}}
-  function pack(n){if(!packs[n])packs[n]=fetch("voix/paquet-"+n+".mp3").then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()});return packs[n]}
+  function pack(n){if(!packs[n])packs[n]=fetch("voix/paquet-"+n+".mp3").then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).catch(e=>{delete packs[n];throw e});return packs[n]}
   async function clip(h){
     if(clips.has(h))return clips.get(h);
     const [n,off,len]=IDX[h],ctx=actx();if(!ctx)throw new Error("audio");
@@ -65,7 +65,7 @@
       const it=Q[0];
       try{
         for(let k=0;k<it.parts.length&&g===gen;k++){
-          const p=it.parts[k];const ab=p.live?await liveClip(p.live,p.slow):await clip(p);if(g!==gen)break;
+          const p=it.parts[k];let ab;try{ab=p.live?await liveClip(p.live,p.slow):await clip(p)}catch(e1){await new Promise(r=>setTimeout(r,400));ab=p.live?await liveClip(p.live,p.slow):await clip(p)}if(g!==gen)break;
           await new Promise(res=>{const ctx=actx(),src=ctx.createBufferSource();src.buffer=ab;
             src.playbackRate.value=Math.max(.7,Math.min(1.4,(typeof rate==="number"?rate:.8)/.8));
             src.connect(ctx.destination);src.onended=res;cur=src;src.start();setTimeout(res,ab.duration*1600+400)});
