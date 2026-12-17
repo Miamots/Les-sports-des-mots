@@ -306,6 +306,13 @@ window.renderHome = function(){
   const col=el("button","sp-btn gold",`<img src="${SP_IMG("ui-trophee")}" alt=""> Ma collection`);col.onclick=()=>{SFX.tap();openCollection()};
   const par=el("button","sp-btn",`<img src="${SP_IMG("ui-clip")}" alt=""> Coin des parents`);par.onclick=()=>adultGate(openParents);
   bar.append(col,par);body.appendChild(bar);
+  /* Installer l'app : un bandeau discret tant qu'elle n'est pas sur l'écran d'accueil */
+  try{if(canOfferInstall()&&Date.now()>load("installLater",0)){
+    const ib=el("div","sp-install",`<img src="${SP_IMG("logo")}" alt=""><span><b>Mettre l'app sur l'écran d'accueil</b><small>Pour l'ouvrir d'un toucher, en plein écran, même sans Internet.</small></span>`);
+    const go=el("button","sp-btn gold","Installer");go.onclick=()=>{SFX.tap();openInstall()};
+    const later=el("button","sp-later","Plus tard");later.onclick=()=>{save("installLater",Date.now()+3*864e5);ib.remove()};
+    ib.append(go,later);body.appendChild(ib);
+  }}catch(e){}
   if(!renderHome._said||Date.now()-renderHome._said>60000){renderHome._said=Date.now();setTimeout(()=>speak(top.querySelector(".sp-bubble").textContent),400)}
 };
 
@@ -366,6 +373,8 @@ function openParents(){
       ${window.VOIX?`<button type="button" class="pbig" id="pVoix"><img src="${SP_IMG("bt-son")}" alt="">Voix de Thierry : <b>${localStorage.getItem("spt_voixPro")==="false"?"désactivée":"activée"}</b>${(()=>{try{const n=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").length;return n?`<small>${n} phrase${n>1?"s":""} sans voix enregistrée (toucher longtemps pour copier)</small>`:""}catch(e){return ""}})()}</button>`:""}
       <button type="button" class="pbig gold" id="pTry"><img src="${SP_IMG("ui-etoile2")}" alt="">Essayer les jeux et leurs versions (mode essai)</button>
     </div>
+    <h3><img src="${SP_IMG("bt-reglages")}" alt="">Synchronisation (code de famille)</h3>
+    <div id="syncBox" class="syncbox"><p class="synct">${window.SPTsync?"":"La synchronisation démarre quand l'appareil est connecté à Internet."}</p></div>
     <h3><img src="${SP_IMG("ui-clip")}" alt="">Jeux dans les missions</h3>
     <p class="rlegend">Touchez un jeu pour le retirer des missions de ${(typeof kidName==="function"&&kidName())||"l'enfant"} (ou le remettre). Chaque sport garde au moins un jeu. Certains jeux n'apparaissent qu'à partir d'une étape.</p>
     <div class="pgames">${MIS_CHOICES.map(([sp,list])=>`<div class="pgrp"><h4><img src="${SP_IMG(SPORTS[sp].ball)}" alt="">${SPORTS[sp].n}</h4><div class="row">${list.map(([g,lab])=>`<button type="button" class="chipg${SP_OFF.includes(sp+":"+g)?" off":""}" data-k="${sp}:${g}" aria-pressed="${!SP_OFF.includes(sp+":"+g)}">${lab}</button>`).join("")}</div></div>`).join("")}</div>
@@ -376,6 +385,7 @@ function openParents(){
   d.querySelector("#pSet").onclick=()=>{d.close();openSettings()};
   d.querySelector("#pSons").onclick=()=>{d.close();freePlaySons()};
   d.querySelector("#pTry").onclick=()=>{d.close();openTrial()};
+  try{if(window.SPTsync)SPTsync.box(d.querySelector("#syncBox"))}catch(e){}
   {const v=d.querySelector("#pVoix");if(v){let lp=null;
     v.onclick=()=>{if(lp==="done"){lp=null;return}const off=localStorage.getItem("spt_voixPro")==="false";localStorage.setItem("spt_voixPro",off?"true":"false");try{VOIX_STOP()}catch(e){}SFX.tap();v.querySelector("b").textContent=off?"activée":"désactivée";if(off)speak("Bravo ! Tu as lu tout seul !")};
     v.onpointerdown=()=>{lp=setTimeout(()=>{lp="done";const t=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").join("\n");try{copyUI(t||"(aucune)","Phrases sans voix enregistrée : envoyez-les-moi pour les ajouter.")}catch(e){prompt("Phrases sans voix enregistrée :",t)}},900)};
@@ -631,3 +641,6 @@ window.spFix=t=>{t=String(t);
 {const _sp=window.speak,_sa=window.speakAsync;
  window.speak=function(t,q,s){return _sp.call(this,spFix(t),q,s)};
  window.speakAsync=function(t,s){return _sa.call(this,spFix(t),s)};}
+
+/* État lu par la synchronisation (sync.js) */
+window.__sptState=()=>({cur:current,mis:!!(MIS&&MIS.on),prof:CUR_PROF});

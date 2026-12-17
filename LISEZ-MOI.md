@@ -31,6 +31,17 @@ Ouvre l'adresse dans Chrome (Android) ou Safari (iPad), puis *Ajouter à l'écra
 - **La voix de Thierry** : le dossier `voix/` est vide pour l'instant (la voix de l'appareil est utilisée). Quand les fichiers seront prêts, il suffira de remplacer ce dossier.
 - **Statistiques GoatCounter** : coupées dans cette app (elles restent dans Miamots).
 
+## Synchronisation (code de famille)
+
+Sport des mots utilise le **même projet Firebase et le même code de famille que Super Maths**.
+Dans le Coin des parents › *Synchronisation*, entre le code une fois par appareil (si Super Maths est déjà branché sur le même site, le code est repris tout seul).
+
+- Les données sont rangées à côté de celles de Super Maths : `supermaths/{code}/donnees/sport` et `supermaths/{code}/donnees/sport-journal`.
+- Si l'app affiche « Ce code n'a pas accès », c'est que les règles Firestore n'autorisent que les documents de Super Maths. Dans la console Firebase › Firestore › Règles, la règle doit couvrir tous les documents du dossier `donnees`, par exemple :
+  `match /supermaths/{code}/donnees/{doc} { allow read, write: if request.auth != null; }`
+- Au premier branchement d'un appareil, l'app garde le côté qui a le plus joué ; le journal des essais des deux côtés est toujours réuni.
+- Restent sur chaque appareil : le mode essai, la voix, les enregistrements de sons, l'enfant choisi.
+
 ## Contenu
 
 | Fichier / dossier | Rôle |
@@ -39,6 +50,7 @@ Ouvre l'adresse dans Chrome (Android) ou Safari (iPad), puis *Ajouter à l'écra
 | `app.js`, `donnees.js`, `reglages.js`, `style.css` | La mécanique, les données et les seuils de Miamots (inchangés côté pédagogie) |
 | `sport.js`, `sport.css` | L'habillage sport : accueil, missions, récompenses, Coin des parents, mode essai |
 | `voix.js`, `voixcore.js`, `voix/` | La voix enregistrée (Thierry) |
+| `sync.js` | La synchronisation avec le code de famille (Firebase) |
 | `reprise.js` | La reprise de la progression de Miamots (une seule fois) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Fonctionnement hors ligne et installation |
 | `img/`, `audio/`, `fonts/` | Images aquarelle, sons enregistrés, police Andika et police des titres |

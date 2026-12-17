@@ -330,3 +330,13 @@ body.trial .mishud{top:118px}
 details.bdet{margin:12px 0}
 details.bdet>summary{cursor:pointer;font-weight:700;padding:10px 12px;background:#fff;border-radius:14px;box-shadow:0 3px 0 var(--line-c)}
 @media (max-width:520px){.brow{grid-template-columns:1fr;gap:2px}}
+.syncbox{background:#fff;border-radius:16px;padding:12px;box-shadow:0 3px 0 var(--line-c)}
+.synct{margin:0 0 8px;line-height:1.4}
+.syncs{margin:6px 0}
+.syncb{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.syncb input{font:inherit;flex:1;min-width:160px;padding:9px 12px;border:2px solid var(--line-c);border-radius:12px;background:var(--cream)}
+.sp-install{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding:10px 12px;border-radius:18px;background:#fff;box-shadow:0 3px 0 var(--line-c)}
+.sp-install>img{width:44px;height:44px}
+.sp-install>span{flex:1;min-width:170px;display:flex;flex-direction:column}
+.sp-install small{color:var(--sp-soft)}
+.sp-later{border:0;background:none;color:var(--sp-soft);text-decoration:underline;font:inherit;padding:6px}
