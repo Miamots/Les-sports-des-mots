@@ -370,9 +370,19 @@ function openParents(){
       <button type="button" class="pbig" id="pRep"><img src="${SP_IMG("ui-clip")}" alt="">Portrait de lecture et compte rendu</button>
       <button type="button" class="pbig" id="pSet"><img src="${SP_IMG("bt-reglages")}" alt="">Réglages</button>
       <button type="button" class="pbig" id="pSons"><img src="${SP_IMG("bt-son")}" alt="">Atelier des sons (leçons de chaque son)</button>
-      ${window.VOIX?`<button type="button" class="pbig" id="pVoix"><img src="${SP_IMG("bt-son")}" alt="">Voix de Thierry : <b>${localStorage.getItem("spt_voixPro")==="false"?"désactivée":"activée"}</b>${(()=>{try{const n=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").length;return n?`<small>${n} phrase${n>1?"s":""} sans voix enregistrée (toucher longtemps pour copier)</small>`:""}catch(e){return ""}})()}</button>`:""}
       <button type="button" class="pbig gold" id="pTry"><img src="${SP_IMG("ui-etoile2")}" alt="">Essayer les jeux et leurs versions (mode essai)</button>
     </div>
+    <h3><img src="${SP_IMG("bt-son")}" alt="">Voix de Thierry</h3>
+    <div class="syncbox voixbox">${(()=>{
+      const offV=localStorage.getItem("spt_voixPro")==="false",n=window.VOIX&&VOIX.idx?Object.keys(VOIX.idx).length:0;
+      let miss=0;try{miss=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").length}catch(e){}
+      const a=(window.VOIX_AZ&&VOIX_AZ())||null,mine=(()=>{try{return JSON.parse(localStorage.getItem("spt_azure")||"null")||{}}catch(e){return {}}})();
+      return `<div class="syncb"><button type="button" class="sp-btn${offV?"":" gold"}" id="vxOn">${offV?"Voix de Thierry : désactivée":"Voix de Thierry : activée"}</button></div>
+      <p class="synct">${n?`${n} phrases enregistrées dans l'app.`:"Les fichiers de la voix ne sont pas encore dans l'app."}${miss?` ${miss} phrase${miss>1?"s":""} sans fichier <button type="button" class="sp-later" id="vxCopy">copier la liste</button>`:""}</p>
+      <p class="synct"><b>Voix en direct pour les nouveaux mots</b> (mots de la semaine, mots ajoutés) : avec ta clé Azure, ces phrases sont demandées à Azure une seule fois, puis gardées sur l'appareil. Sans clé ou sans Internet, c'est la voix de l'appareil.</p>
+      ${a&&a.from==="supermaths"&&!mine.key?`<p class="synct">✓ La clé de Super Maths est utilisée.</p>`:""}
+      <div class="syncb"><input id="vxKey" type="password" placeholder="Clé Azure (facultatif)" value="${(mine.key||"").replace(/"/g,"&quot;")}"><input id="vxReg" placeholder="Région" value="${(mine.region||"canadacentral").replace(/"/g,"&quot;")}" style="max-width:150px;min-width:110px"><button type="button" class="sp-btn" id="vxTest">Tester</button></div>
+      <p class="syncs" id="vxMsg"></p>`})()}</div>
     <h3><img src="${SP_IMG("bt-reglages")}" alt="">Synchronisation (code de famille)</h3>
     <div id="syncBox" class="syncbox"><p class="synct">${window.SPTsync?"":"La synchronisation démarre quand l'appareil est connecté à Internet."}</p></div>
     <h3><img src="${SP_IMG("ui-clip")}" alt="">Jeux dans les missions</h3>
@@ -386,11 +396,13 @@ function openParents(){
   d.querySelector("#pSons").onclick=()=>{d.close();freePlaySons()};
   d.querySelector("#pTry").onclick=()=>{d.close();openTrial()};
   try{if(window.SPTsync)SPTsync.box(d.querySelector("#syncBox"))}catch(e){}
-  {const v=d.querySelector("#pVoix");if(v){let lp=null;
-    v.onclick=()=>{if(lp==="done"){lp=null;return}const off=localStorage.getItem("spt_voixPro")==="false";localStorage.setItem("spt_voixPro",off?"true":"false");try{VOIX_STOP()}catch(e){}SFX.tap();v.querySelector("b").textContent=off?"activée":"désactivée";if(off)speak("Bravo ! Tu as lu tout seul !")};
-    v.onpointerdown=()=>{lp=setTimeout(()=>{lp="done";const t=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").join("\n");try{copyUI(t||"(aucune)","Phrases sans voix enregistrée : envoyez-les-moi pour les ajouter.")}catch(e){prompt("Phrases sans voix enregistrée :",t)}},900)};
-    v.onpointerup=v.onpointerleave=()=>{if(lp&&lp!=="done")clearTimeout(lp)};
-  }}
+  {const on=d.querySelector("#vxOn");if(on)on.onclick=()=>{const off=localStorage.getItem("spt_voixPro")==="false";localStorage.setItem("spt_voixPro",off?"true":"false");try{VOIX_STOP()}catch(e){}SFX.tap();on.textContent=off?"Voix de Thierry : activée":"Voix de Thierry : désactivée";on.classList.toggle("gold",off);if(off)speak("Bravo ! Tu as lu tout seul !")};
+   const cp=d.querySelector("#vxCopy");if(cp)cp.onclick=()=>{const t=JSON.parse(localStorage.getItem("spt_voixManque")||"[]").join("\n");try{copyUI(t,"Phrases sans fichier de voix : envoie-les-moi pour les ajouter.")}catch(e){prompt("Phrases sans fichier de voix :",t)}};
+   const saveAz=()=>{const k=d.querySelector("#vxKey").value.trim(),r=d.querySelector("#vxReg").value.trim().toLowerCase().replace(/\s+/g,"")||"canadacentral";if(k)localStorage.setItem("spt_azure",JSON.stringify({key:k,region:r}));else localStorage.removeItem("spt_azure")};
+   const ki=d.querySelector("#vxKey"),ri=d.querySelector("#vxReg");if(ki){ki.onchange=saveAz;ri.onchange=saveAz}
+   const ts=d.querySelector("#vxTest");if(ts)ts.onclick=async()=>{saveAz();const m=d.querySelector("#vxMsg");if(!(window.VOIX_AZ&&VOIX_AZ())){m.textContent="Entre d'abord ta clé Azure.";return}m.textContent="Test en cours…";try{const b=await VOIX_TEST("Bonjour ! Je lis les nouveaux mots de la semaine.");const ctx=actx(),ab=await ctx.decodeAudioData(b),src=ctx.createBufferSource();src.buffer=ab;src.connect(ctx.destination);src.start();m.textContent="Ça fonctionne ! Les nouveaux mots seront lus par Thierry."}catch(e){m.textContent="Le test n'a pas marché ("+e.message+"). Vérifie la clé et la région."}};
+  }
+
   d.querySelectorAll(".chipg").forEach(c=>c.onclick=()=>{
     const k=c.dataset.k,sp=k.split(":")[0];
     if(SP_OFF.includes(k))SP_OFF=SP_OFF.filter(x=>x!==k);

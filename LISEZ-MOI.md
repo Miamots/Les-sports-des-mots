@@ -28,7 +28,7 @@ Ouvre l'adresse dans Chrome (Android) ou Safari (iPad), puis *Ajouter à l'écra
 
 - **Reprise de Miamots** : au tout premier lancement sur un appareil où Miamots est déjà utilisé, l'app propose (à l'adulte) de reprendre la progression de Miamots. Les données sont **copiées** : Miamots n'est jamais modifié. L'album, les autocollants et les photos de Miam ne suivent pas.
 - **Les deux apps sont indépendantes** : progression, portrait et réglages séparés. Elles partagent seulement la mémoire du navigateur du site miamots.github.io.
-- **La voix de Thierry** : le dossier `voix/` est vide pour l'instant (la voix de l'appareil est utilisée). Quand les fichiers seront prêts, il suffira de remplacer ce dossier.
+- **La voix de Thierry** : le dossier `voix/` est vide pour l'instant. Quand les fichiers seront prêts, il suffira de remplacer ce dossier. Les phrases sans fichier (mots de la semaine, mots ajoutés) sont lues par Azure en direct si une clé est entrée dans le Coin des parents (ou celle de Super Maths sur le même site), sinon par la voix de l'appareil.
 - **Statistiques GoatCounter** : coupées dans cette app (elles restent dans Miamots).
 
 ## Synchronisation (code de famille)
